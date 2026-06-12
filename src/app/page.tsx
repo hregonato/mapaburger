@@ -42,36 +42,31 @@ export default function Home() {
   const mapRef = useRef<HTMLDivElement>(null)
   const mapInstanceRef = useRef<any>(null)
   const markersRef = useRef<any[]>([])
-  const circuloRef = useRef<any>(null)
   const [burgers, setBurgers] = useState<Hamburgueria[]>([])
   const [filtered, setFiltered] = useState<Hamburgueria[]>([])
   const [selected, setSelected] = useState<Hamburgueria | null>(null)
   const [tab, setTab] = useState<'lista' | 'bi'>('lista')
   const [filters, setFilters] = useState({ cidade: '', zona: '', estilo: '', operacao: '', nota: '0', ticket: '', franquia: '' })
-  const [busca, setBusca] = useState('')
   const [leafletLoaded, setLeafletLoaded] = useState(false)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [isMobile, setIsMobile] = useState(false)
+
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 768)
+    check()
+    window.addEventListener('resize', check)
+    return () => window.removeEventListener('resize', check)
+  }, [])
 
   useEffect(() => {
     const supabase = createClient()
-    async function carregarTodos() {
-      let todos: Hamburgueria[] = []
-      let pagina = 0
-      const tamanho = 1000
-      while (true) {
-        const { data } = await supabase
-          .from('hamburguerias')
-          .select('*, promocoes(titulo, descricao)')
-          .eq('publicado', true)
-          .range(pagina * tamanho, (pagina + 1) * tamanho - 1)
-        if (!data || data.length === 0) break
-        todos = [...todos, ...data]
-        if (data.length < tamanho) break
-        pagina++
-      }
-      setBurgers(todos)
-      setFiltered(todos)
-    }
-    carregarTodos()
+    supabase
+      .from('hamburguerias')
+      .select('*, promocoes(titulo, descricao)')
+      .eq('publicado', true)
+      .then(({ data }) => {
+        if (data) { setBurgers(data); setFiltered(data) }
+      })
   }, [])
 
   useEffect(() => {
@@ -136,38 +131,15 @@ export default function Home() {
         + '</div>'
       const marker = L.marker([b.lat, b.lng], { icon })
       marker.bindPopup(popupContent, { maxWidth: 300 })
-      marker.on('click', () => {
-        setSelected(b)
-        mapInstanceRef.current.setView([b.lat, b.lng], 15, { animate: true })
-      })
-      ;(marker as any)._bid = b.id
+      marker.on('click', () => setSelected(b))
       marker.addTo(mapInstanceRef.current)
       markersRef.current.push(marker)
-      ;(marker as any)._burgerId = b.id
     })
   }, [filtered, leafletLoaded])
-
-  // Círculo de raio ao selecionar
-  useEffect(() => {
-    if (!leafletLoaded || !mapInstanceRef.current) return
-    const L = (window as any).L
-    if (circuloRef.current) { circuloRef.current.remove(); circuloRef.current = null }
-    if (selected && selected.lat && selected.lng) {
-      circuloRef.current = L.circle([selected.lat, selected.lng], {
-        radius: 5000,
-        color: '#c8392b',
-        fillColor: '#c8392b',
-        fillOpacity: 0.06,
-        weight: 1.5,
-        dashArray: '6 4',
-      }).addTo(mapInstanceRef.current)
-    }
-  }, [selected, leafletLoaded])
 
   useEffect(() => {
     const nota = parseFloat(filters.nota) || 0
     setFiltered(burgers.filter(b =>
-      (!busca || b.nome.toLowerCase().includes(busca.toLowerCase()) || b.bairro.toLowerCase().includes(busca.toLowerCase())) &&
       (!filters.cidade || b.cidade === filters.cidade) &&
       (!filters.zona || b.zona === filters.zona) &&
       (!filters.estilo || b.estilo === filters.estilo) &&
@@ -176,7 +148,7 @@ export default function Home() {
       (!filters.franquia || (filters.franquia === 'sim' ? b.e_franquia : !b.e_franquia)) &&
       (b.nota_google >= nota)
     ))
-  }, [filters, burgers, busca])
+  }, [filters, burgers])
 
   const cidades = [...new Set(burgers.map(b => b.cidade))].filter(Boolean).sort()
   const zonas = [...new Set(burgers.map(b => b.zona))].filter(Boolean).sort()
@@ -213,8 +185,104 @@ export default function Home() {
         <span style={{ fontSize: 12, color: '#888' }}>{filtered.length} hamburguerias</span>
       </header>
 
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-        <div style={{ width: 320, background: '#fff', borderRight: '1px solid #eee', display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
+      <div style={{ display: 'flex', flex: 1, overflow: 'hidden', position: 'relative' }}>
+
+        {/* BOTTOM SHEET MOBILE */}
+        {isMobile && (
+          <>
+            {/* Botão flutuante para abrir */}
+            {!sheetOpen && (
+              <button
+                onClick={() => setSheetOpen(true)}
+                style={{
+                  position: 'absolute', bottom: 24, left: '50%', transform: 'translateX(-50%)',
+                  zIndex: 1000, background: '#c8392b', color: '#fff', border: 'none',
+                  borderRadius: 99, padding: '10px 20px', fontSize: 13, fontWeight: 600,
+                  boxShadow: '0 4px 16px rgba(0,0,0,0.25)', cursor: 'pointer',
+                  display: 'flex', alignItems: 'center', gap: 6,
+                }}
+              >
+                ☰ Ver lista ({filtered.length})
+              </button>
+            )}
+
+            {/* Sheet */}
+            <div style={{
+              position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 999,
+              background: '#fff', borderRadius: '16px 16px 0 0',
+              boxShadow: '0 -4px 24px rgba(0,0,0,0.15)',
+              transform: sheetOpen ? 'translateY(0)' : 'translateY(100%)',
+              transition: 'transform 0.3s ease',
+              height: '75vh', display: 'flex', flexDirection: 'column',
+            }}>
+              {/* Handle */}
+              <div
+                onClick={() => setSheetOpen(false)}
+                style={{ padding: '12px 0 6px', display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', flexShrink: 0 }}
+              >
+                <div style={{ width: 36, height: 4, borderRadius: 2, background: '#ddd', marginBottom: 8 }} />
+                <span style={{ fontSize: 11, color: '#aaa' }}>Fechar ↓</span>
+              </div>
+
+              {/* Busca */}
+              <div style={{ padding: '0 12px 8px', flexShrink: 0 }}>
+                <input
+                  placeholder="Buscar por nome ou bairro..."
+                  onChange={e => {
+                    const v = e.target.value.toLowerCase()
+                    setFiltered(burgers.filter(b =>
+                      b.nome.toLowerCase().includes(v) || b.bairro?.toLowerCase().includes(v)
+                    ))
+                  }}
+                  style={{ width: '100%', padding: '8px 12px', border: '1px solid #eee', borderRadius: 8, fontSize: 13, boxSizing: 'border-box' }}
+                />
+              </div>
+
+              {/* Filtros */}
+              <div style={{ padding: '0 12px 8px', borderBottom: '1px solid #eee', flexShrink: 0 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  {[
+                    { id: 'zona', label: 'Zona', opts: zonas },
+                    { id: 'estilo', label: 'Estilo', opts: estilos },
+                  ].map(f => (
+                    <div key={f.id} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      <label style={{ fontSize: 10, color: '#999', textTransform: 'uppercase' }}>{f.label}</label>
+                      <select value={(filters as any)[f.id]} onChange={e => setFilters(p => ({ ...p, [f.id]: e.target.value }))}
+                        style={{ fontSize: 12, padding: '5px 8px', border: '1px solid #eee', borderRadius: 6, background: '#fafafa' }}>
+                        <option value="">Todos</option>
+                        {f.opts.map(o => <option key={o} value={o}>{o}</option>)}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Lista */}
+              <div style={{ flex: 1, overflowY: 'auto', padding: 8 }}>
+                {filtered.map(b => (
+                  <div key={b.id} onClick={() => { setSelected(b); setSheetOpen(false) }} style={{
+                    padding: '10px 12px', borderRadius: 8, cursor: 'pointer', marginBottom: 4,
+                    background: selected?.id === b.id ? '#fff5f5' : 'transparent',
+                    border: selected?.id === b.id ? '1px solid #c8392b' : '1px solid transparent',
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <div style={{ fontWeight: 600, fontSize: 13 }}>{b.nome}</div>
+                      {b.nota_google > 0 && <span style={{ fontSize: 11, color: '#c8392b', fontWeight: 600 }}>★ {b.nota_google}</span>}
+                    </div>
+                    <div style={{ fontSize: 11, color: '#999', marginBottom: 5 }}>{b.bairro} · {b.zona}</div>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 10, padding: '2px 7px', borderRadius: 99, background: '#fef3e2', color: '#7a4500' }}>{b.estilo}</span>
+                      <span style={{ fontSize: 10, padding: '2px 7px', borderRadius: 99, background: '#eaf3e8', color: '#1a5c16' }}>{b.operacao}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* SIDEBAR DESKTOP */}
+        <div style={{ width: isMobile ? 0 : 320, background: '#fff', borderRight: isMobile ? 'none' : '1px solid #eee', display: isMobile ? 'none' : 'flex', flexDirection: 'column', flexShrink: 0 }}>
 
           {/* Tabs */}
           <div style={{ display: 'flex', borderBottom: '1px solid #eee', flexShrink: 0 }}>
@@ -233,19 +301,7 @@ export default function Home() {
           {tab === 'lista' && (
             <>
               <div style={{ padding: '10px 12px', borderBottom: '1px solid #eee', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ position: 'relative', marginBottom: 2 }}>
-                <input
-                  type="text"
-                  placeholder="Buscar por nome ou bairro..."
-                  value={busca}
-                  onChange={e => setBusca(e.target.value)}
-                  style={{ width: '100%', fontSize: 13, padding: '8px 32px 8px 10px', border: '1px solid #eee', borderRadius: 8, background: '#fafafa', outline: 'none', boxSizing: 'border-box' }}
-                />
-                {busca && (
-                  <button onClick={() => setBusca('')} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#999', fontSize: 16 }}>×</button>
-                )}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                   {[
                     { id: 'cidade', label: 'Cidade', opts: cidades },
                   { id: 'zona', label: 'Zona', opts: zonas },
@@ -287,16 +343,7 @@ export default function Home() {
 
               <div style={{ flex: 1, overflowY: 'auto', padding: 8 }}>
                 {filtered.map(b => (
-                  <div key={b.id} onClick={() => {
-                  setSelected(b)
-                  if (mapInstanceRef.current && b.lat && b.lng) {
-                    mapInstanceRef.current.setView([b.lat, b.lng], 15, { animate: true })
-                    setTimeout(() => {
-                      const m = markersRef.current.find((m: any) => m._bid === b.id)
-                      if (m) m.openPopup()
-                    }, 700)
-                  }
-                }} style={{
+                  <div key={b.id} onClick={() => setSelected(b)} style={{
                     padding: '10px 12px', borderRadius: 8, cursor: 'pointer', marginBottom: 4,
                     background: selected?.id === b.id ? '#fff5f5' : 'transparent',
                     border: selected?.id === b.id ? '1px solid #c8392b' : '1px solid transparent',
@@ -376,7 +423,9 @@ export default function Home() {
             </div>
           )}
         </div>
+        {/* FIM SIDEBAR DESKTOP */}
 
+        {/* MAPA - ocupa tela toda no mobile */}
         <div style={{ flex: 1, position: 'relative' }}>
           <div ref={mapRef} style={{ width: '100%', height: '100%' }} />
         </div>
