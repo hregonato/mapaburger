@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+importar-google-supabase.mjs
+importar-sp-completo.mjs
+.env.local
+importar-google-supabase.mjs
+importar-sp-completo.mjs
+.env.local
