@@ -36,6 +36,7 @@ const CORES: Record<string, string> = {
   'Smash': '#c8392b',
   'Restaurante com Burger': '#8e3a8e',
   'Variado': '#1D9E75',
+  'Fast Food': '#e67e22',
 }
 
 export default function Home() {
@@ -63,13 +64,25 @@ export default function Home() {
 
   useEffect(() => {
     const supabase = createClient()
-    supabase
-      .from('hamburguerias')
-      .select('*, promocoes(titulo, descricao)')
-      .eq('publicado', true)
-      .then(({ data }) => {
-        if (data) { setBurgers(data); setFiltered(data) }
-      })
+    const fetchAll = async () => {
+      let all: Hamburgueria[] = []
+      let from = 0
+      const pageSize = 1000
+      while (true) {
+        const { data } = await supabase
+          .from('hamburguerias')
+          .select('*, promocoes(titulo, descricao)')
+          .eq('publicado', true)
+          .range(from, from + pageSize - 1)
+        if (!data || data.length === 0) break
+        all = [...all, ...data]
+        if (data.length < pageSize) break
+        from += pageSize
+      }
+      setBurgers(all)
+      setFiltered(all)
+    }
+    fetchAll()
   }, [])
 
   useEffect(() => {
@@ -325,6 +338,18 @@ export default function Home() {
 
           {tab === 'lista' && (
             <>
+              <div style={{ padding: '10px 12px', borderBottom: '1px solid #eee', flexShrink: 0 }}>
+                <input
+                  placeholder="Buscar por nome ou bairro..."
+                  onChange={e => {
+                    const v = e.target.value.toLowerCase()
+                    setFiltered(burgers.filter(b =>
+                      b.nome.toLowerCase().includes(v) || b.bairro?.toLowerCase().includes(v)
+                    ))
+                  }}
+                  style={{ width: '100%', padding: '8px 12px', border: '1px solid #eee', borderRadius: 8, fontSize: 13, boxSizing: 'border-box' }}
+                />
+              </div>
               <div style={{ padding: '10px 12px', borderBottom: '1px solid #eee', display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                   {[
