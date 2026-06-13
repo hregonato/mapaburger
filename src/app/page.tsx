@@ -42,6 +42,7 @@ export default function Home() {
   const mapRef = useRef<HTMLDivElement>(null)
   const mapInstanceRef = useRef<any>(null)
   const markersRef = useRef<any[]>([])
+  const circleRef = useRef<any>(null)
   const [burgers, setBurgers] = useState<Hamburgueria[]>([])
   const [filtered, setFiltered] = useState<Hamburgueria[]>([])
   const [selected, setSelected] = useState<Hamburgueria | null>(null)
@@ -49,9 +50,11 @@ export default function Home() {
   const [filters, setFilters] = useState({ cidade: '', zona: '', estilo: '', operacao: '', nota: '0', ticket: '', franquia: '' })
   const [leafletLoaded, setLeafletLoaded] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
 
   useEffect(() => {
+    setMounted(true)
     const check = () => setIsMobile(window.innerWidth < 768)
     check()
     window.addEventListener('resize', check)
@@ -150,6 +153,28 @@ export default function Home() {
     ))
   }, [filters, burgers])
 
+  // Ao selecionar hamburgueria: abre popup e desenha círculo de 5km
+  useEffect(() => {
+    if (!leafletLoaded || !mapInstanceRef.current || !selected) return
+    const L = (window as any).L
+
+    // Remove círculo anterior
+    if (circleRef.current) { circleRef.current.remove(); circleRef.current = null }
+
+    // Desenha novo círculo
+    circleRef.current = L.circle([selected.lat, selected.lng], {
+      radius: 5000,
+      color: '#c8392b',
+      fillColor: '#c8392b',
+      fillOpacity: 0.08,
+      weight: 1.5,
+    }).addTo(mapInstanceRef.current)
+
+    // Abre o popup do marker correspondente
+    const marker = markersRef.current.find((_, i) => filtered[i]?.id === selected.id)
+    if (marker) marker.openPopup()
+  }, [selected, leafletLoaded])
+
   const cidades = [...new Set(burgers.map(b => b.cidade))].filter(Boolean).sort()
   const zonas = [...new Set(burgers.map(b => b.zona))].filter(Boolean).sort()
   const estilos = [...new Set(burgers.map(b => b.estilo))].filter(Boolean).sort()
@@ -188,7 +213,7 @@ export default function Home() {
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden', position: 'relative' }}>
 
         {/* BOTTOM SHEET MOBILE */}
-        {isMobile && (
+        {mounted && isMobile && (
           <>
             {/* Botão flutuante para abrir */}
             {!sheetOpen && (
@@ -282,7 +307,7 @@ export default function Home() {
         )}
 
         {/* SIDEBAR DESKTOP */}
-        <div style={{ width: isMobile ? 0 : 320, background: '#fff', borderRight: isMobile ? 'none' : '1px solid #eee', display: isMobile ? 'none' : 'flex', flexDirection: 'column', flexShrink: 0 }}>
+        <div style={{ width: (mounted && isMobile) ? 0 : 320, background: '#fff', borderRight: (mounted && isMobile) ? 'none' : '1px solid #eee', display: (mounted && isMobile) ? 'none' : 'flex', flexDirection: 'column', flexShrink: 0 }}>
 
           {/* Tabs */}
           <div style={{ display: 'flex', borderBottom: '1px solid #eee', flexShrink: 0 }}>
